@@ -56,3 +56,34 @@ RapidOCR ใช้ PP-OCRv5 mobile det + `ch_rec.onnx` + `ch_dict.txt`
 - release v0.2.4 ที่รวม Chrome Screen AI ยัง build ไม่ได้เพราะ GitHub Actions billing/spending limit
 - Gemini Vision ยังใช้ชื่อโมเดล `gemini-2.5-flash` คงที่
 - OCR.space rate-limit (10 ครั้ง/10 นาที) ยังไม่ได้ทำ local throttling
+
+## ภาษาปลายทาง
+
+ช่อง **Translate into** ใน overlay เลือกได้ 10 ภาษา: Thai (ค่าเริ่มต้น), English, Japanese, Korean,
+Chinese (Simplified), Hungarian, German, French, Spanish, Russian ตารางอยู่ที่เดียวคือ
+`translator_core/src/Languages.cpp` (รหัส Google, DeepL, NLLB และชื่อภาษาอังกฤษที่ใส่ใน prompt ของ LLM)
+การเพิ่มภาษาคือเพิ่มหนึ่งแถว แล้ว `translator_tests` ตรวจว่ารหัสไม่ซ้ำและครบทุก backend
+
+- ค่าที่เก็บไว้ใน `translator/target` ที่ไม่อยู่ในตาราง (เช่น ค่าจาก build เก่าที่พิมพ์เอง) จะกลับเป็น Thai
+- Offline NLLB ใช้รหัส FLORES จากตาราง (เช่น `hun_Latn`) ภาษาที่ไม่รู้จักจะแจ้ง error แทนการแปลเป็นไทยเงียบ ๆ
+- **ยังไม่ได้ตรวจกับของจริง:** ฟอนต์ overlay แสดง ő/ű ของฮังการีได้หรือไม่, DeepL ยอมรับ `TH`/`ZH-HANS`
+  จริงหรือไม่ (ส่งตามตาราง ผลขึ้นกับ API), คุณภาพของ NLLB และ Google ในแต่ละภาษา
+
+## ภาษาต้นทาง
+
+ช่อง **Translate from** ใน overlay (ค่าเริ่มต้น **Auto-detect**) เลือกได้ Auto หรือหนึ่งใน 10 ภาษาเดียวกับตารางภาษาปลายทาง
+เก็บใน `translator/source` ค่าที่ไม่อยู่ในตารางจะกลับเป็น Auto (ไม่ใช่ Thai) และมีผลหลังกด **Apply** เหมือนภาษาปลายทาง
+
+| Backend | เมื่อเป็น Auto |
+| --- | --- |
+| Google Translate (free / Cloud) | `sl=auto` / ไม่ส่ง `source` |
+| DeepL | ไม่ส่ง `source_lang` (ถ้าเลือกภาษาจะส่งรหัสฐาน เช่น `EN`, `ZH` ไม่ใช่ `EN-US`/`ZH-HANS` ซึ่งใช้ได้เฉพาะปลายทาง) |
+| Gemini / OpenAI-compatible / OpenCode Go | prompt ไม่ระบุภาษาต้นทาง และบอกให้ตรวจเอง |
+| Offline NLLB | NLLB ไม่มี auto ในตัว จึงเดาจากสคริปต์ของข้อความแต่ละบรรทัด (`guessLanguage`): kana หรือ Han → ja, Hangul → ko, ไทย, Cyrillic → ru, ละติน → ดูตัวอักษรเฉพาะ (ő/ű hu, ß/ä/ö/ü de, ñ/¿ es, é/è/ç ฯลฯ fr) ไม่เจอก็ en; ข้อความที่ไม่มีตัวอักษร (ตัวเลขล้วน) ใช้ ja. Han ล้วนถือเป็นญี่ปุ่น ถ้าเป็นจีนให้เลือก Chinese เอง |
+| Gemini Vision (OCR) | ไม่ระบุภาษาในคำสั่ง |
+| OCR.space | Auto ใช้ `jpn` เหมือนเดิม (ยังไม่ได้ตรวจว่า engine เริ่มต้นรองรับ auto) ถ้าเลือกภาษาจะส่งรหัสของ OCR.space (`chs`, `ger`, `fre`, ...) |
+
+- **OCR ในเครื่องไม่เปลี่ยนตามตัวเลือกนี้** PaddleOCR (Japan rec) และ RapidOCR ยังอ่านได้เท่าที่โมเดลรองรับ (ญี่ปุ่น + ละติน)
+  การเลือก Korean/Chinese ไม่ได้ทำให้อ่านฮันกึลหรือจีนได้ ต้องใช้ OCR ที่รองรับภาษานั้น (เช่น cloud)
+- Tap-to-define (JMdict) ใช้ได้กับญี่ปุ่นเท่านั้น
+- **ยังไม่ได้ตรวจกับของจริง:** รหัส OCR.space ของ `hun`/`tha`/`rus`/`spa`, ว่า DeepL ยอมรับ `source_lang` ที่ส่ง, การเดาภาษาของ NLLB กับข้อความจริงจากเกม

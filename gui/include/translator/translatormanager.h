@@ -61,6 +61,10 @@ class TranslatorManager : public QObject
 	Q_PROPERTY(QString overlayFontFamily READ overlayFontFamily WRITE setOverlayFontFamily NOTIFY overlayFontChanged)
 	Q_PROPERTY(int overlayFontSize READ overlayFontSize WRITE setOverlayFontSize NOTIFY overlayFontChanged)
 	Q_PROPERTY(QString targetLanguage READ targetLanguage WRITE setTargetLanguage NOTIFY targetLanguageChanged)
+	Q_PROPERTY(QVariantList targetLanguages READ targetLanguages CONSTANT)
+	Q_PROPERTY(QString sourceLanguage READ sourceLanguage WRITE setSourceLanguage NOTIFY sourceLanguageChanged)
+	Q_PROPERTY(QVariantList sourceLanguages READ sourceLanguages CONSTANT)
+	Q_PROPERTY(QString sourceLanguageNote READ sourceLanguageNote NOTIFY sourceLanguageNoteChanged)
 	Q_PROPERTY(QVariantMap roiNormalized READ roiNormalized NOTIFY roiChanged)
 	Q_PROPERTY(QVariantList backlog READ backlog NOTIFY backlogChanged)
 	Q_PROPERTY(QVariantList dictionaryEntries READ dictionaryEntries NOTIFY dictionaryEntriesChanged)
@@ -103,6 +107,16 @@ public:
 	QString overlayFontFamily() const { return overlay_font_family_; }
 	int overlayFontSize() const { return overlay_font_size_; }
 	QString targetLanguage() const { return target_language_; }
+	QVariantList targetLanguages() const;
+	// English name of the target language, as written into prompts ("Hungarian").
+	QString targetLanguageName() const;
+	// "auto" (the default) or a table code. sourceLanguages() lists "Auto-detect" first, then the table.
+	QString sourceLanguage() const { return source_language_; }
+	QVariantList sourceLanguages() const;
+	// Why the current source/target/OCR combination will not work well; empty when nothing is known to be wrong.
+	QString sourceLanguageNote() const;
+	// What the pipeline gets as the source: "auto", or the English name ("Japanese") the prompts use.
+	QString sourceLanguageName() const;
 	QVariantMap roiNormalized() const;
 	QVariantList backlog() const { return backlog_; }
 	QVariantList dictionaryEntries() const { return dictionary_entries_; }
@@ -138,6 +152,7 @@ public:
 	void setOverlayFontFamily(const QString &family);
 	void setOverlayFontSize(int pixels);
 	void setTargetLanguage(const QString &language);
+	void setSourceLanguage(const QString &language);
 
 	// Called from the decoder thread with a frame that is still owned by the
 	// caller. Only the ROI is copied, and only at the configured sample rate.
@@ -191,6 +206,8 @@ signals:
 	void overlayFontChanged();
 	void settingsRequested();
 	void targetLanguageChanged();
+	void sourceLanguageChanged();
+	void sourceLanguageNoteChanged();
 	void roiChanged();
 	void backlogChanged();
 	void dictionaryEntriesChanged();
@@ -256,6 +273,7 @@ private:
 	bool overlay_show_source_ = true;
 	int overlay_box_opacity_ = 80;
 	QString target_language_;
+	QString source_language_ = QStringLiteral("auto");
 	QString preprocess_;
 	QString nllb_model_path_;
 	QString preset_name_ = QStringLiteral("default");

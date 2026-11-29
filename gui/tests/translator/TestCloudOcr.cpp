@@ -23,6 +23,7 @@ struct MockServer
 {
 	QTcpServer server;
 	QByteArray response_body = "{}";
+	QByteArray last_request; // headers and body of the most recent complete request
 	int status = 200;
 
 	bool start()
@@ -45,6 +46,7 @@ struct MockServer
 					}
 					if (buffer->size() < header_end + 4 + content_length)
 						return;
+					last_request = *buffer;
 					const QByteArray header = "HTTP/1.1 " + QByteArray::number(status) +
 						" Mock\r\nContent-Type: application/json\r\nContent-Length: " +
 						QByteArray::number(response_body.size()) + "\r\nConnection: close\r\n\r\n";
@@ -156,6 +158,77 @@ int main(int argc, char **argv)
 		if (lines.size() != 2 || lines[0].text != "สวัสดี" || lines[1].text != "โลก")
 			return Fail("ocr.space text was not parsed");
 		std::printf("PASS ocr.space cloud OCR\n");
+	}
+
+	// The OCR.space `language` field follows the source language: its own codes ("chs", "ger"), and "jpn"
+	// for auto, as the field always had.
+	{
+		const struct { const char *cloud_language; const char *expected; } cases[] = {
+			{"jpn", "jpn"}, {"auto", "jpn"}, {"", "jpn"}, {"zho", "chs"}, {"deu", "ger"},
+			{"fra", "fre"}, {"kor", "kor"}, {"eng", "eng"}, {"xxx", "jpn"},
+		};
+		for (const auto &test : cases)
+		{
+			MockServer mock;
+			if (!mock.start())
+				return Fail("mock server did not listen");
+			mock.response_body = R"({"ParsedResults":[{"ParsedText":"x"}]})";
+			CloudOcrEngine engine;
+			std::string error;
+			trans::OcrConfig config;
+			config.cloud_provider = "ocrspace";
+			config.cloud_api_key = "helloworld";
+			config.cloud_language = test.cloud_language;
+			config.cloud_endpoint = mock.url(QStringLiteral("/ocr")).toStdString();
+			if (!engine.load(config, &error))
+				return Fail("ocr.space language load failed");
+			engine.recognize(TestImage(), &error);
+			const QByteArray expected = QByteArray("name=\"language\"\r\n\r\n") + test.expected + "\r\n";
+			if (!mock.last_request.contains(expected))
+			{
+				std::fprintf(stderr, "cloud_language=%s expected language=%s\n", test.cloud_language, test.expected);
+				return Fail("ocr.space did not send the expected language code");
+			}
+		}
+		std::printf("PASS ocr.space source language codes\n");
+	}
+
+	// Gemini Vision names the source language in its prompt only when one is pinned.
+	{
+		const struct { const char *cloud_language; const char *needle; bool names_japanese; } cases[] = {
+			{"kor", "the original Korean text", false},
+			{"jpn", "the original Japanese text", true},
+			{"auto", "the original text", false},
+			{"", "the original Japanese text", true}, // an unset field keeps the engine's old jpn default
+		};
+		for (const auto &test : cases)
+		{
+			MockServer mock;
+			if (!mock.start())
+				return Fail("mock server did not listen");
+			mock.response_body = R"({"candidates":[{"content":{"parts":[{"text":"[]"}]}}]})";
+			CloudOcrEngine engine;
+			std::string error;
+			trans::OcrConfig config;
+			config.cloud_provider = "gemini-vision";
+			config.cloud_api_key = "test-key";
+			config.cloud_target_language = "th";
+			config.cloud_language = test.cloud_language;
+			config.cloud_endpoint = mock.url(QStringLiteral("/gemini")).toStdString();
+			if (!engine.load(config, &error))
+				return Fail("gemini vision language load failed");
+			engine.recognize(TestImage(), &error);
+			if (!mock.last_request.contains(test.needle))
+			{
+				std::fprintf(stderr, "cloud_language=%s missing prompt text: %s\n", test.cloud_language, test.needle);
+				return Fail("gemini vision prompt did not name the source language as expected");
+			}
+			if (!test.names_japanese && mock.last_request.contains("Japanese"))
+				return Fail("gemini vision prompt named Japanese for a different source");
+			if (mock.last_request.contains("original auto"))
+				return Fail("gemini vision prompt wrote auto as if it were a language");
+		}
+		std::printf("PASS gemini vision source language prompt\n");
 	}
 
 	{

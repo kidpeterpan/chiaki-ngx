@@ -132,3 +132,25 @@ TEST(text_prompt_contains_context_languages_and_source)
 	ASSERT_TRUE(user.find("อรุณสวัสดิ์") != std::string::npos);
 	ASSERT_TRUE(user.find("元気ですか") != std::string::npos);
 }
+
+TEST(text_prompt_with_auto_source_names_no_source_language)
+{
+	ConversationContext context(3);
+	context.add("おはよう", "อรุณสวัสดิ์");
+
+	PromptConfig config;
+	config.source_language = "auto";
+	config.target_language = "Thai";
+
+	const std::string system = buildSystemPrompt(config);
+	ASSERT_TRUE(system.find("auto") == std::string::npos);
+	ASSERT_TRUE(system.find("Japanese") == std::string::npos);
+	ASSERT_TRUE(system.find("Translate video-game subtitles into Thai") != std::string::npos);
+	ASSERT_TRUE(system.find("detect it from the text") != std::string::npos);
+
+	const std::string user = buildUserPrompt("元気ですか", context, config);
+	ASSERT_TRUE(user.find("auto") == std::string::npos);
+	ASSERT_TRUE(user.find("Original: おはよう") != std::string::npos);
+	ASSERT_TRUE(user.find("Original: 元気ですか") != std::string::npos);
+	ASSERT_TRUE(user.find("Translate this subtitle into Thai") != std::string::npos);
+}

@@ -15,6 +15,8 @@
 #include <QUrl>
 #include <QUrlQuery>
 
+#include <trans/Languages.hpp>
+
 #include <algorithm>
 
 namespace {
@@ -133,14 +135,20 @@ std::vector<trans::OcrLine> CloudOcrEngine::recognizeOnThread(const trans::Image
 	QNetworkReply *reply = nullptr;
 	QHttpMultiPart *multipart = nullptr;
 
+	// "auto" (or anything not in the table) names no source language. Gemini then just reads the text. OCR.space
+	// keeps the "jpn" it always sent: whether its default engine auto-detects the language is not verified here.
+	const trans::LanguageInfo *source_language = trans::findLanguage(language_);
+
 	if (provider_ == "gemini-vision")
 	{
 		const QString prompt = QStringLiteral(
 			"Detect every text region in this game screenshot. Return ONLY a JSON array. "
-			"Each element must have: \"text\" (the original Japanese text), "
-			"\"translatedText\" (the translation to %1), and "
+			"Each element must have: \"text\" (the original %1text), "
+			"\"translatedText\" (the translation to %2), and "
 			"\"box_2d\": [ymin, xmin, ymax, xmax] normalized to 0-1000. "
-			"Do not use markdown fences.").arg(QString::fromStdString(target_language_));
+			"Do not use markdown fences.")
+			.arg(source_language ? QString::fromUtf8(source_language->name) + QLatin1Char(' ') : QString())
+			.arg(QString::fromStdString(target_language_));
 		QUrl url(QString::fromStdString(endpoint_));
 		QUrlQuery query;
 		query.addQueryItem(QStringLiteral("key"), QString::fromStdString(api_key_));
@@ -191,7 +199,7 @@ std::vector<trans::OcrLine> CloudOcrEngine::recognizeOnThread(const trans::Image
 			multipart->append(part);
 		};
 		add_part("apikey", api_key_.c_str());
-		add_part("language", language_.c_str());
+		add_part("language", source_language ? source_language->ocrspace : "jpn");
 		add_part("isOverlayRequired", "false");
 		QHttpPart file_part;
 		file_part.setHeader(QNetworkRequest::ContentDispositionHeader,

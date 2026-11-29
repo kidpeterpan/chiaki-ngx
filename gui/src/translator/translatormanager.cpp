@@ -9,6 +9,7 @@
 #include "translator/overlaygeometry.h"
 
 #include <trans/DictLookup.hpp>
+#include <trans/Languages.hpp>
 #include <trans/NllbBackend.hpp>
 #include <trans/OcrEngine.hpp>
 #include <trans/TranslatorPipeline.hpp>
@@ -124,7 +125,12 @@ TranslatorManager::TranslatorManager(QObject *parent) : QObject(parent)
 	overlay_show_source_ = settings.value(QStringLiteral("translator/overlay_show_source"), true).toBool();
 	overlay_box_opacity_ = translator::clampOverlayBoxOpacity(
 		settings.value(QStringLiteral("translator/overlay_box_opacity"), 80).toInt());
-	target_language_ = settings.value(QStringLiteral("translator/target"), QStringLiteral("th")).toString();
+	// A stored value that is not in the language table (older build, hand-edited settings) falls back to the default.
+	target_language_ = QString::fromUtf8(trans::languageOrDefault(
+		settings.value(QStringLiteral("translator/target")).toString().toStdString()).code);
+	// Same for the source, except an unknown value means auto, not the first table row.
+	source_language_ = QString::fromStdString(trans::sourceOrAuto(
+		settings.value(QStringLiteral("translator/source")).toString().toStdString()));
 	preprocess_ = settings.value(QStringLiteral("translator/preprocess"), QStringLiteral("contrast")).toString();
 	nllb_model_path_ = settings.value(QStringLiteral("translator/nllb_model"),
 		qEnvironmentVariable("CHIAKI_TRANSLATOR_NLLB_MODEL")).toString();
@@ -322,6 +328,7 @@ void TranslatorManager::setOcrProvider(const QString &provider)
 	ocr_provider_ = provider;
 	QSettings().setValue(QStringLiteral("translator/ocr"), ocr_provider_);
 	emit ocrProviderChanged();
+	emit sourceLanguageNoteChanged();
 }
 
 void TranslatorManager::setOcrApiKey(const QString &key)
@@ -487,13 +494,86 @@ void TranslatorManager::showSettings()
 	emit settingsRequested();
 }
 
+QVariantList TranslatorManager::targetLanguages() const
+{
+	QVariantList list;
+	for (const trans::LanguageInfo &info : trans::languages())
+	{
+		list.append(QVariantMap{
+			{QStringLiteral("code"), QString::fromUtf8(info.code)},
+			{QStringLiteral("name"), QString::fromUtf8(info.name)},
+		});
+	}
+	return list;
+}
+
+QString TranslatorManager::targetLanguageName() const
+{
+	return QString::fromUtf8(trans::languageOrDefault(target_language_.toStdString()).name);
+}
+
 void TranslatorManager::setTargetLanguage(const QString &language)
 {
-	if (target_language_ == language)
+	const trans::LanguageInfo *info = trans::findLanguage(language.toStdString());
+	if (!info)
 		return;
-	target_language_ = language;
+	const QString code = QString::fromUtf8(info->code);
+	if (target_language_ == code)
+		return;
+	target_language_ = code;
 	QSettings().setValue(QStringLiteral("translator/target"), target_language_);
 	emit targetLanguageChanged();
+	emit sourceLanguageNoteChanged();
+}
+
+QVariantList TranslatorManager::sourceLanguages() const
+{
+	QVariantList list;
+	list.append(QVariantMap{
+		{QStringLiteral("code"), QString::fromUtf8(trans::kAutoLanguage)},
+		{QStringLiteral("name"), QStringLiteral("Auto-detect")},
+	});
+	list.append(targetLanguages());
+	return list;
+}
+
+QString TranslatorManager::sourceLanguageName() const
+{
+	if (const trans::LanguageInfo *info = trans::findLanguage(source_language_.toStdString()))
+		return QString::fromUtf8(info->name);
+	return QString::fromUtf8(trans::kAutoLanguage);
+}
+
+void TranslatorManager::setSourceLanguage(const QString &language)
+{
+	const std::string key = language.toStdString();
+	if (!trans::isAutoLanguage(key) && !trans::findLanguage(key))
+		return;
+	const QString code = QString::fromStdString(trans::sourceOrAuto(key));
+	if (source_language_ == code)
+		return;
+	source_language_ = code;
+	QSettings().setValue(QStringLiteral("translator/source"), source_language_);
+	emit sourceLanguageChanged();
+	emit sourceLanguageNoteChanged();
+}
+
+QString TranslatorManager::sourceLanguageNote() const
+{
+	// PaddleOCR (Japan rec) and RapidOCR are the only OCR choices whose models are limited to a few scripts.
+	const bool local_ocr_limited = ocr_provider_ == QStringLiteral("paddle") ||
+		ocr_provider_ == QStringLiteral("rapidocr");
+	switch (trans::sourceWarning(source_language_.toStdString(), target_language_.toStdString(), local_ocr_limited))
+	{
+		case trans::SourceWarning::SameAsTarget:
+			return QStringLiteral("Translate from and Translate into are the same language, so nothing useful will be translated.");
+		case trans::SourceWarning::LocalOcrCannotRead:
+			return QStringLiteral("%1 text cannot be read by the built-in OCR models (Japanese, Chinese and Latin letters). "
+				"Pick Chrome Screen AI or a cloud OCR.").arg(sourceLanguageName());
+		case trans::SourceWarning::None:
+			break;
+	}
+	return {};
 }
 
 void TranslatorManager::setStatus(const QString &status)
@@ -550,10 +630,17 @@ bool TranslatorManager::ensureBackend()
 		nllb.model_dir = model_dir.toStdString();
 		nllb.sentencepiece_model = QDir(model_dir)
 			.filePath(QStringLiteral("sentencepiece.bpe.model")).toStdString();
-		nllb.source_language = "jpn_Jpan";
-		nllb.target_language = target_language_ == QStringLiteral("en")
-			? "eng_Latn"
-			: (target_language_ == QStringLiteral("ja") ? "jpn_Jpan" : "tha_Thai");
+		// "auto" lets the backend pick the FLORES token from each text's script.
+		const trans::LanguageInfo *source = trans::findLanguage(source_language_.toStdString());
+		nllb.source_language = source ? source->nllb : trans::kAutoLanguage;
+		const trans::LanguageInfo *target = trans::findLanguage(target_language_.toStdString());
+		if (!target)
+		{
+			backend_ = std::make_shared<trans::NullTranslatorBackend>();
+			setStatus(QStringLiteral("Unknown target language: %1").arg(target_language_));
+			return false;
+		}
+		nllb.target_language = target->nllb;
 		nllb.intra_threads = 2;
 		nllb.beam_size = 2;
 		std::string nllb_error;
@@ -688,8 +775,10 @@ bool TranslatorManager::ensurePipeline(const trans::Rect &roi, QString *error)
 	{
 		config.ocr.cloud_provider = ocr_provider_.toStdString();
 		config.ocr.cloud_api_key = ocr_api_key_.toStdString();
-		config.ocr.cloud_language = "jpn";
-		config.ocr.cloud_target_language = target_language_.toStdString();
+		// An unknown or "auto" value leaves the cloud OCR provider's own default in force.
+		const trans::LanguageInfo *source = trans::findLanguage(source_language_.toStdString());
+		config.ocr.cloud_language = source ? source->iso3 : trans::kAutoLanguage;
+		config.ocr.cloud_target_language = targetLanguageName().toStdString();
 	}
 	else if (screen_ai)
 	{
@@ -712,8 +801,8 @@ bool TranslatorManager::ensurePipeline(const trans::Rect &roi, QString *error)
 	config.ocr.detection_limit_side = 960;
 	config.ocr.try_vertical = true;
 	config.ocr.merge_vertical = true;
-	config.prompt.source_language = QStringLiteral("Japanese").toStdString();
-	config.prompt.target_language = target_language_.toStdString();
+	config.prompt.source_language = sourceLanguageName().toStdString();
+	config.prompt.target_language = targetLanguageName().toStdString();
 	config.preprocess = ParsePreprocess(preprocess_);
 	config.context_pairs = 3;
 	config.backlog_limit = kBacklogLimit;

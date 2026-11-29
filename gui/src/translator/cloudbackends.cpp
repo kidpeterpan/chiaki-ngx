@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 #include "translator/cloudbackends.h"
 
+#include <trans/Languages.hpp>
 #include <trans/TextProcessor.hpp>
 
 #include <QDateTime>
@@ -20,41 +21,43 @@ namespace {
 
 QString LanguageName(const QString &code)
 {
-	const QString normalized = code.trimmed().toLower();
-	if (normalized == QStringLiteral("ja") || normalized == QStringLiteral("jpn"))
-		return QStringLiteral("Japanese");
-	if (normalized == QStringLiteral("th") || normalized == QStringLiteral("tha"))
-		return QStringLiteral("Thai");
-	if (normalized == QStringLiteral("en") || normalized == QStringLiteral("eng"))
-		return QStringLiteral("English");
-	if (normalized == QStringLiteral("ko") || normalized == QStringLiteral("kor"))
-		return QStringLiteral("Korean");
-	if (normalized == QStringLiteral("zh") || normalized == QStringLiteral("zho"))
-		return QStringLiteral("Chinese");
+	if (const trans::LanguageInfo *info = trans::findLanguage(code.toStdString()))
+		return QString::fromUtf8(info->name);
 	return code;
 }
 
 QString GoogleLanguageCode(const QString &language)
 {
-	const QString normalized = language.trimmed().toLower();
-	if (normalized == QStringLiteral("japanese") || normalized == QStringLiteral("ja") ||
-			normalized == QStringLiteral("jpn"))
-		return QStringLiteral("ja");
-	if (normalized == QStringLiteral("thai") || normalized == QStringLiteral("th") ||
-			normalized == QStringLiteral("tha"))
-		return QStringLiteral("th");
-	if (normalized == QStringLiteral("english") || normalized == QStringLiteral("en") ||
-			normalized == QStringLiteral("eng"))
-		return QStringLiteral("en");
-	if (normalized == QStringLiteral("korean") || normalized == QStringLiteral("ko") ||
-			normalized == QStringLiteral("kor"))
-		return QStringLiteral("ko");
-	if (normalized == QStringLiteral("chinese") || normalized == QStringLiteral("zh") ||
-			normalized == QStringLiteral("zho"))
-		return QStringLiteral("zh-CN");
-	if (normalized == QStringLiteral("auto"))
+	if (trans::isAutoLanguage(language.toStdString()))
 		return QStringLiteral("auto");
+	if (const trans::LanguageInfo *info = trans::findLanguage(language.toStdString()))
+		return QString::fromUtf8(info->google);
 	return language;
+}
+
+QString DeeplTargetCode(const QString &language)
+{
+	if (const trans::LanguageInfo *info = trans::findLanguage(language.toStdString()))
+		return QString::fromUtf8(info->deepl);
+	return language.toUpper();
+}
+
+// DeepL source_lang: the base language only ("EN", "ZH"); the regional forms in the table ("EN-US",
+// "ZH-HANS") are accepted for target_lang only. Empty when the source is auto, or one DeepL does not take as
+// a source (Thai), so the field is left out and DeepL detects it.
+// The pipeline hands over the English name ("Japanese"), a bare code ("ja") also works.
+QString DeeplSourceCode(const QString &language)
+{
+	if (trans::isAutoLanguage(language.toStdString()))
+		return {};
+	QString code = language.trimmed().toUpper();
+	if (const trans::LanguageInfo *info = trans::findLanguage(language.toStdString()))
+		code = QString::fromUtf8(info->deepl);
+	const int dash = code.indexOf('-');
+	if (dash > 0)
+		code = code.left(dash);
+	// DeepL has not offered Thai as a source language; let it detect rather than fail every request.
+	return code == QStringLiteral("TH") ? QString() : code;
 }
 
 QString CleanTranslation(QString text)
@@ -327,10 +330,11 @@ void CloudTranslatorBackend::startDeepl(const trans::TranslationRequest &request
 
 	QUrlQuery form;
 	form.addQueryItem(QStringLiteral("text"), QString::fromStdString(request.text));
-	form.addQueryItem(QStringLiteral("source_lang"),
-		QString::fromStdString(request.source_language).toUpper());
+	const QString source = DeeplSourceCode(QString::fromStdString(request.source_language));
+	if (!source.isEmpty())
+		form.addQueryItem(QStringLiteral("source_lang"), source);
 	form.addQueryItem(QStringLiteral("target_lang"),
-		QString::fromStdString(request.target_language).toUpper());
+		DeeplTargetCode(QString::fromStdString(request.target_language)));
 	QNetworkReply *reply = network_->post(network_request, form.toString(QUrl::FullyEncoded).toUtf8());
 	auto *timer = new QTimer(reply);
 	timer->setSingleShot(true);

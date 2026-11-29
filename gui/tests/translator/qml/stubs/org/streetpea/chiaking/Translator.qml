@@ -26,6 +26,12 @@ QtObject {
     property string overlayFontFamily: ""
     property int overlayFontSize: 0
     property string targetLanguage: "th"
+    property var targetLanguages: [{"code": "th", "name": "Thai"}, {"code": "en", "name": "English"},
+        {"code": "hu", "name": "Hungarian"}]
+    property string sourceLanguageNote: ""
+    property string sourceLanguage: "auto"
+    property var sourceLanguages: [{"code": "auto", "name": "Auto-detect"}, {"code": "ja", "name": "Japanese"},
+        {"code": "en", "name": "English"}]
     property string presetName: "default"
     property string nllbModelPath: ""
     property string shortcutEnable: "F11"

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 #include <trans/NllbBackend.hpp>
+#include <trans/Languages.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -159,7 +160,7 @@ private:
 
 		std::vector<std::string> source;
 		source.reserve(pieces.size() + 2);
-		source.push_back(config_.source_language);
+		source.push_back(resolveNllbSource(config_.source_language, text));
 		source.insert(source.end(), pieces.begin(), pieces.end());
 		source.push_back(kEndToken);
 

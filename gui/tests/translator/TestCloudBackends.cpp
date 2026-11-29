@@ -205,6 +205,133 @@ int main(int argc, char **argv)
 		std::printf("PASS deepl parse\n");
 	}
 
+	// Target languages from the shared table reach each backend in its own code.
+	{
+		MockServer mock;
+		if (!mock.start())
+			return Fail("mock server failed to listen");
+		mock.response.body = R"({"translations":[{"text":"Szia"}]})";
+		CloudBackendOptions options;
+		options.provider = "deepl";
+		options.api_key = "deepl-key";
+		options.deepl_endpoint = QUrl(mock.base_url() + "/v2/translate");
+		trans::TranslationRequest request;
+		request.text = "こんにちは";
+		request.target_language = "hu";
+		trans::TranslationResult result;
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("deepl hungarian callback failed");
+		if (!mock.last_request.contains("target_lang=HU"))
+			return Fail("deepl did not receive target_lang=HU");
+		request.target_language = "en";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("deepl english callback failed");
+		if (!mock.last_request.contains("target_lang=EN-US"))
+			return Fail("deepl did not receive target_lang=EN-US");
+		std::printf("PASS deepl target codes\n");
+	}
+
+	// DeepL source_lang: the pipeline sends the English name; auto leaves the field out entirely.
+	{
+		MockServer mock;
+		if (!mock.start())
+			return Fail("mock server failed to listen");
+		mock.response.body = R"({"translations":[{"text":"x"}]})";
+		CloudBackendOptions options;
+		options.provider = "deepl";
+		options.api_key = "deepl-key";
+		options.deepl_endpoint = QUrl(mock.base_url() + "/v2/translate");
+		trans::TranslationRequest request;
+		request.text = "こんにちは";
+		request.target_language = "th";
+		trans::TranslationResult result;
+		request.source_language = "Japanese";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("deepl japanese-source request failed");
+		// The form is text&source_lang=..&target_lang=.., so the trailing '&' pins the whole value.
+		if (!mock.last_request.contains("source_lang=JA&"))
+			return Fail("deepl did not receive source_lang=JA for the name Japanese");
+		request.source_language = "en";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("deepl english-source request failed");
+		if (!mock.last_request.contains("source_lang=EN&"))
+			return Fail("deepl source_lang must be EN, not the target-only EN-US");
+		request.source_language = "zh";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("deepl chinese-source request failed");
+		if (!mock.last_request.contains("source_lang=ZH&"))
+			return Fail("deepl source_lang must be ZH, not the target-only ZH-HANS");
+		// DeepL does not offer Thai as a source: leave the field out and let it detect.
+		for (const char *thai : {"th", "Thai", "tha"})
+		{
+			request.source_language = thai;
+			if (!run_translation(options, request, &result) || !result.ok)
+				return Fail("deepl thai-source request failed");
+			if (mock.last_request.contains("source_lang"))
+				return Fail("deepl must not be sent source_lang for Thai");
+		}
+		request.source_language = "auto";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("deepl auto-source request failed");
+		if (mock.last_request.contains("source_lang"))
+			return Fail("deepl auto source must omit source_lang");
+		if (!mock.last_request.contains("target_lang=TH"))
+			return Fail("deepl auto request lost target_lang");
+		std::printf("PASS deepl source codes\n");
+	}
+
+	// LLM prompts: an explicit source is named, auto never writes "auto" as if it were a language.
+	{
+		MockServer mock;
+		if (!mock.start())
+			return Fail("mock server failed to listen");
+		mock.response.body = R"({"candidates":[{"content":{"parts":[{"text":"Szia"}]}}]})";
+		CloudBackendOptions options;
+		options.provider = "gemini";
+		options.api_key = "test-key";
+		options.model = "test-model";
+		options.gemini_base_url = QUrl(mock.base_url() + "/v1beta/models/");
+		trans::TranslationRequest request;
+		request.text = "hello";
+		request.target_language = "hu";
+		trans::TranslationResult result;
+		request.source_language = "Japanese";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("gemini explicit-source request failed");
+		if (!mock.last_request.contains("Translate Japanese video-game subtitles"))
+			return Fail("gemini prompt did not name the explicit source language");
+		request.source_language = "auto";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("gemini auto-source request failed");
+		if (mock.last_request.contains("Translate auto") || mock.last_request.contains("auto:") ||
+			mock.last_request.contains("Japanese"))
+			return Fail("gemini auto prompt named a source language");
+		if (!mock.last_request.contains("detect it from the text"))
+			return Fail("gemini auto prompt did not ask to detect the source language");
+		std::printf("PASS gemini source language prompt\n");
+	}
+	{
+		MockServer mock;
+		if (!mock.start())
+			return Fail("mock server failed to listen");
+		mock.response.body = R"({"candidates":[{"content":{"parts":[{"text":"Szia"}]}}]})";
+		CloudBackendOptions options;
+		options.provider = "gemini";
+		options.api_key = "test-key";
+		options.model = "test-model";
+		options.gemini_base_url = QUrl(mock.base_url() + "/v1beta/models/");
+		trans::TranslationRequest request;
+		request.text = "こんにちは";
+		request.source_language = "ja";
+		request.target_language = "hu";
+		trans::TranslationResult result;
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("gemini hungarian callback failed");
+		if (!mock.last_request.contains("Hungarian"))
+			return Fail("gemini prompt did not name the target language");
+		std::printf("PASS gemini target language name\n");
+	}
+
 	// HTTP error surface.
 	{
 		MockServer mock;
@@ -521,6 +648,56 @@ int main(int argc, char **argv)
 				!mock.last_path.contains("tl=th"))
 			return Fail("google free query parameters missing");
 		std::printf("PASS google free parse\n");
+	}
+
+	// Google free: table codes, "auto" as a source, and an unknown code passed through unchanged.
+	{
+		MockServer mock;
+		if (!mock.start())
+			return Fail("mock server failed to listen");
+		mock.response.body = R"([[["Szia","こんにちは",null,null,10]],null,"ja"])";
+		CloudBackendOptions options;
+		options.provider = "google";
+		options.google_translate_endpoint = QUrl(mock.base_url() + "/translate_a/single");
+		trans::TranslationRequest request;
+		request.text = "こんにちは";
+		request.source_language = "auto";
+		request.target_language = "hu";
+		trans::TranslationResult result;
+		if (!run_translation(options, request, &result) || !result.ok || result.text != "Szia")
+			return Fail("google hungarian request failed");
+		if (!mock.last_path.contains("sl=auto") || !mock.last_path.contains("tl=hu"))
+			return Fail("google did not send sl=auto and tl=hu");
+		request.target_language = "zh";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("google chinese request failed");
+		if (!mock.last_path.contains("tl=zh-CN"))
+			return Fail("google did not send tl=zh-CN for zh");
+		request.target_language = "xx";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("google unknown-language request failed");
+		if (!mock.last_path.contains("tl=xx"))
+			return Fail("google did not pass an unknown code through");
+		std::printf("PASS google target codes\n");
+	}
+	{
+		MockServer mock;
+		if (!mock.start())
+			return Fail("mock server failed to listen");
+		mock.response.body = R"({"translations":[{"text":"x"}]})";
+		CloudBackendOptions options;
+		options.provider = "deepl";
+		options.api_key = "deepl-key";
+		options.deepl_endpoint = QUrl(mock.base_url() + "/v2/translate");
+		trans::TranslationRequest request;
+		request.text = "こんにちは";
+		request.target_language = "xx";
+		trans::TranslationResult result;
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("deepl unknown-language request failed");
+		if (!mock.last_request.contains("target_lang=XX"))
+			return Fail("deepl did not upper-case an unknown code");
+		std::printf("PASS deepl unknown target code\n");
 	}
 
 	// Google Cloud Translation (API key).

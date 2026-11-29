@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 #include <trans/TextProcessor.hpp>
+#include <trans/Languages.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -379,10 +380,15 @@ std::vector<ContextPair> ConversationContext::pairs() const
 
 std::string buildSystemPrompt(const PromptConfig &config)
 {
+	// "auto" means the source language is not pinned: the prompt must not name one ("Translate auto ...").
+	const bool auto_source = isAutoLanguage(config.source_language);
 	std::ostringstream prompt;
 	prompt << "You are the subtitle translator built into a PlayStation Remote Play client.\n"
-		   << "Translate " << config.source_language << " video-game subtitles into "
-		   << config.target_language << ".\n"
+		   << "Translate " << (auto_source ? std::string() : config.source_language + " ")
+		   << "video-game subtitles into " << config.target_language << ".\n";
+	if (auto_source)
+		prompt << "The source language is not given; detect it from the text.\n";
+	prompt
 		   << "The input comes from optical character recognition, so it may contain broken line\n"
 		   << "breaks, missing spaces, or vertical-text fragments. Recover the intended sentence.\n"
 		   << "Rules:\n"
@@ -399,20 +405,22 @@ std::string buildSystemPrompt(const PromptConfig &config)
 std::string buildUserPrompt(std::string_view text, const ConversationContext &context,
 		const PromptConfig &config)
 {
+	const bool auto_source = isAutoLanguage(config.source_language);
+	const std::string source_label = auto_source ? std::string("Original") : config.source_language;
 	std::ostringstream prompt;
 	if (!context.entries().empty())
 	{
 		prompt << "Recent dialogue, oldest first:\n";
 		for (const ContextPair &pair : context.entries())
 		{
-			prompt << config.source_language << ": " << pair.source << "\n";
+			prompt << source_label << ": " << pair.source << "\n";
 			prompt << config.target_language << ": " << pair.translation << "\n";
 		}
 		prompt << "\n";
 	}
-	prompt << "Translate this " << config.source_language << " subtitle into "
-		   << config.target_language << ". Output only the translation.\n";
-	prompt << config.source_language << ": " << text << "\n";
+	prompt << "Translate this " << (auto_source ? std::string() : config.source_language + " ")
+		   << "subtitle into " << config.target_language << ". Output only the translation.\n";
+	prompt << source_label << ": " << text << "\n";
 	prompt << config.target_language << ":";
 	return prompt.str();
 }
