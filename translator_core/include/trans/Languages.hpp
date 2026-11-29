@@ -43,14 +43,28 @@ bool isAutoLanguage(std::string_view key);
 std::string sourceOrAuto(std::string_view key);
 
 // Guesses the language of `utf8` from its characters alone: the script with the most characters wins
-// (kana and Han → ja, Hangul → ko, Thai, Cyrillic → ru; ・ and ー are ignored). Han without kana reads as ja
-// because this is a Japanese-game tool; Chinese text needs an explicit source. Latin text is told apart by
-// a few telltale letters (ő/ű hu, ß/ä/ö/ü de, ñ/¿ es, French accents fr), otherwise en. It is a heuristic
-// for backends with no detector of their own. nullptr when the text has no letters.
+// (kana and Han → ja, Hangul → ko, Thai, Cyrillic → ru; ・ and ー are ignored). Han without kana reads as
+// ja, unless it holds characters that exist only in Simplified Chinese (these → zh). Latin text is scored
+// letter by letter (ő/ű hu, ß/ä/ö/ü de, ñ/¿ es, French accents fr) and falls back to en unless one language
+// has clear evidence, so a single accented name in an English line does not change its language. It is a
+// heuristic for backends with no detector of their own. nullptr when the text has no letters.
 const LanguageInfo *guessLanguage(std::string_view utf8);
 
 // The NLLB source token for `text`: `configured` when it names a language, otherwise (auto) the guess
 // from guessLanguage(), falling back to jpn_Jpan when the text has no letters to go on.
 std::string resolveNllbSource(std::string_view configured, std::string_view text);
+
+// What is wrong with a pinned source language, for the settings UI. Only checks things we can know:
+// the choice is a no-op or the selected OCR cannot read the script. "auto" never warns.
+enum class SourceWarning
+{
+	None,
+	SameAsTarget,       // source and target are the same language; the text would only be re-translated into itself
+	LocalOcrCannotRead, // the built-in PaddleOCR/RapidOCR models do not cover this script
+};
+
+// `local_ocr_limited` is true for the bundled PaddleOCR (Japan rec) and RapidOCR models, which read
+// Japanese, Chinese and Latin letters; Korean, Thai and Cyrillic are not in their dictionaries.
+SourceWarning sourceWarning(std::string_view source, std::string_view target, bool local_ocr_limited);
 
 } // namespace trans

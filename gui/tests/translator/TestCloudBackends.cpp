@@ -261,6 +261,15 @@ int main(int argc, char **argv)
 			return Fail("deepl chinese-source request failed");
 		if (!mock.last_request.contains("source_lang=ZH&"))
 			return Fail("deepl source_lang must be ZH, not the target-only ZH-HANS");
+		// DeepL does not offer Thai as a source: leave the field out and let it detect.
+		for (const char *thai : {"th", "Thai", "tha"})
+		{
+			request.source_language = thai;
+			if (!run_translation(options, request, &result) || !result.ok)
+				return Fail("deepl thai-source request failed");
+			if (mock.last_request.contains("source_lang"))
+				return Fail("deepl must not be sent source_lang for Thai");
+		}
 		request.source_language = "auto";
 		if (!run_translation(options, request, &result) || !result.ok)
 			return Fail("deepl auto-source request failed");

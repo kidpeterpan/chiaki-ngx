@@ -41,6 +41,9 @@ Item {
             Translator.keys = ({})
             Translator.preprocess = "contrast"
             Translator.scanIntervalMs = 100
+            Translator.sourceLanguage = "auto"
+            Translator.sourceLanguageNote = ""
+            Translator.targetLanguage = "th"
             Translator.applyCount = 0
             Translator.prepareCount = 0
             wait(20)
@@ -89,6 +92,36 @@ Item {
             keyClick(Qt.Key_Left)
             keyClick(Qt.Key_Left)
             compare(Translator.scanIntervalMs, 50)
+        }
+
+        function test_language_pickers_show_and_set_the_translator_languages() {
+            openPanel()
+            const source = findChild(overlay, "sourceLanguageCombo")
+            const target = findChild(overlay, "targetLanguageCombo")
+            verify(source !== null && target !== null, "both language pickers exist")
+            compare(source.currentIndex, 0)
+            compare(source.currentText, "Auto-detect")
+            compare(target.currentIndex, 0)
+            compare(target.currentText, "Thai")
+            source.activated(2)
+            compare(Translator.sourceLanguage, "en")
+            compare(source.currentIndex, 2)
+            target.activated(1)
+            compare(Translator.targetLanguage, "en")
+            compare(target.currentIndex, 1)
+            Translator.sourceLanguage = "ja"
+            compare(source.currentText, "Japanese")
+        }
+
+        function test_source_language_note_replaces_the_hint() {
+            openPanel()
+            const row = findChild(overlay, "sourceLanguageRow")
+            verify(row !== null, "the Translate from row exists")
+            verify(row.hint.indexOf("Auto-detect") === 0, "no note: the default hint is shown")
+            Translator.sourceLanguageNote = "Korean text cannot be read by the built-in OCR models."
+            compare(row.hint, "Note: Korean text cannot be read by the built-in OCR models.")
+            Translator.sourceLanguageNote = ""
+            verify(row.hint.indexOf("Auto-detect") === 0, "the default hint returns when the note clears")
         }
 
         function test_b_closes_and_applies_once() {

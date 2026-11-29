@@ -43,7 +43,8 @@ QString DeeplTargetCode(const QString &language)
 }
 
 // DeepL source_lang: the base language only ("EN", "ZH"); the regional forms in the table ("EN-US",
-// "ZH-HANS") are accepted for target_lang only. Empty when the source is auto, so the field is left out.
+// "ZH-HANS") are accepted for target_lang only. Empty when the source is auto, or one DeepL does not take as
+// a source (Thai), so the field is left out and DeepL detects it.
 // The pipeline hands over the English name ("Japanese"), a bare code ("ja") also works.
 QString DeeplSourceCode(const QString &language)
 {
@@ -53,7 +54,10 @@ QString DeeplSourceCode(const QString &language)
 	if (const trans::LanguageInfo *info = trans::findLanguage(language.toStdString()))
 		code = QString::fromUtf8(info->deepl);
 	const int dash = code.indexOf('-');
-	return dash > 0 ? code.left(dash) : code;
+	if (dash > 0)
+		code = code.left(dash);
+	// DeepL has not offered Thai as a source language; let it detect rather than fail every request.
+	return code == QStringLiteral("TH") ? QString() : code;
 }
 
 QString CleanTranslation(QString text)

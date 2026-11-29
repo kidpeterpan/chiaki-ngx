@@ -328,6 +328,7 @@ void TranslatorManager::setOcrProvider(const QString &provider)
 	ocr_provider_ = provider;
 	QSettings().setValue(QStringLiteral("translator/ocr"), ocr_provider_);
 	emit ocrProviderChanged();
+	emit sourceLanguageNoteChanged();
 }
 
 void TranslatorManager::setOcrApiKey(const QString &key)
@@ -522,6 +523,7 @@ void TranslatorManager::setTargetLanguage(const QString &language)
 	target_language_ = code;
 	QSettings().setValue(QStringLiteral("translator/target"), target_language_);
 	emit targetLanguageChanged();
+	emit sourceLanguageNoteChanged();
 }
 
 QVariantList TranslatorManager::sourceLanguages() const
@@ -544,14 +546,34 @@ QString TranslatorManager::sourceLanguageName() const
 
 void TranslatorManager::setSourceLanguage(const QString &language)
 {
-	const QString code = QString::fromStdString(trans::sourceOrAuto(language.toStdString()));
-	if (!trans::isAutoLanguage(language.toStdString()) && !trans::findLanguage(language.toStdString()))
+	const std::string key = language.toStdString();
+	if (!trans::isAutoLanguage(key) && !trans::findLanguage(key))
 		return;
+	const QString code = QString::fromStdString(trans::sourceOrAuto(key));
 	if (source_language_ == code)
 		return;
 	source_language_ = code;
 	QSettings().setValue(QStringLiteral("translator/source"), source_language_);
 	emit sourceLanguageChanged();
+	emit sourceLanguageNoteChanged();
+}
+
+QString TranslatorManager::sourceLanguageNote() const
+{
+	// PaddleOCR (Japan rec) and RapidOCR are the only OCR choices whose models are limited to a few scripts.
+	const bool local_ocr_limited = ocr_provider_ == QStringLiteral("paddle") ||
+		ocr_provider_ == QStringLiteral("rapidocr");
+	switch (trans::sourceWarning(source_language_.toStdString(), target_language_.toStdString(), local_ocr_limited))
+	{
+		case trans::SourceWarning::SameAsTarget:
+			return QStringLiteral("Translate from and Translate into are the same language, so nothing useful will be translated.");
+		case trans::SourceWarning::LocalOcrCannotRead:
+			return QStringLiteral("%1 text cannot be read by the built-in OCR models (Japanese, Chinese and Latin letters). "
+				"Pick Chrome Screen AI or a cloud OCR.").arg(sourceLanguageName());
+		case trans::SourceWarning::None:
+			break;
+	}
+	return {};
 }
 
 void TranslatorManager::setStatus(const QString &status)

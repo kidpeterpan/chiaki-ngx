@@ -26,6 +26,19 @@ Item {
 
     TranslatorTheme { id: theme }
 
+    // The language pickers share one shape: a list of {code, name}, the stored code, and what to do on a pick.
+    component LanguageCombo: DeckComboBox {
+        property var languages: []
+        property string currentCode: ""
+        signal codeChosen(string code)
+
+        Layout.fillWidth: true
+        model: languages
+        textRole: "name"
+        currentIndex: Math.max(0, languages.findIndex(language => language.code === currentCode))
+        onActivated: index => codeChosen(languages[index].code)
+    }
+
     // Translator.apiKey() has no change signal; bumped after a key is saved so the
     // setup checklist re-reads it.
     property int keyRevision: 0
@@ -994,27 +1007,25 @@ Item {
                         }
 
                         TranslatorRow {
+                            objectName: "sourceLanguageRow"
                             label: "Translate from"
-                            hint: "Auto-detect lets the translator find the language itself. The OCR models still decide which scripts can be read: the default one is made for Japanese and English."
-                            DeckComboBox {
-                                Layout.fillWidth: true
-                                model: Translator.sourceLanguages
-                                textRole: "name"
-                                currentIndex: Math.max(0, Translator.sourceLanguages.findIndex(
-                                    language => language.code === Translator.sourceLanguage))
-                                onActivated: index => Translator.sourceLanguage = Translator.sourceLanguages[index].code
+                            hint: Translator.sourceLanguageNote !== "" ? "Note: " + Translator.sourceLanguageNote
+                                : "Auto-detect lets the translator find the language itself. The OCR models still decide which scripts can be read: the default one is made for Japanese and English."
+                            LanguageCombo {
+                                objectName: "sourceLanguageCombo"
+                                languages: Translator.sourceLanguages
+                                currentCode: Translator.sourceLanguage
+                                onCodeChosen: code => Translator.sourceLanguage = code
                             }
                         }
 
                         TranslatorRow {
                             label: "Translate into"
-                            DeckComboBox {
-                                Layout.fillWidth: true
-                                model: Translator.targetLanguages
-                                textRole: "name"
-                                currentIndex: Math.max(0, Translator.targetLanguages.findIndex(
-                                    language => language.code === Translator.targetLanguage))
-                                onActivated: index => Translator.targetLanguage = Translator.targetLanguages[index].code
+                            LanguageCombo {
+                                objectName: "targetLanguageCombo"
+                                languages: Translator.targetLanguages
+                                currentCode: Translator.targetLanguage
+                                onCodeChosen: code => Translator.targetLanguage = code
                             }
                         }
 

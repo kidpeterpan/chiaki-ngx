@@ -111,3 +111,52 @@ TEST(languages_nllb_source_is_pinned_or_guessed)
 	ASSERT_EQ(resolveNllbSource("auto", "Привет"), "rus_Cyrl");
 	ASSERT_EQ(resolveNllbSource("auto", "12345"), "jpn_Jpan");
 }
+
+TEST(languages_guess_keeps_english_when_only_a_name_is_accented)
+{
+	ASSERT_EQ(std::string(guessLanguage("Welcome to Pokémon Center")->code), "en");
+	ASSERT_EQ(std::string(guessLanguage("Jürgen is waiting for you")->code), "en");
+	ASSERT_EQ(std::string(guessLanguage("Welcome to Café Müller tonight")->code), "en");
+	ASSERT_EQ(std::string(guessLanguage("Señor")->code), "es"); // a short line with strong evidence still wins
+	ASSERT_EQ(std::string(guessLanguage("The naïve hero's café")->code), "en");
+}
+
+TEST(languages_guess_latin_needs_real_evidence_and_breaks_ties_by_order)
+{
+	ASSERT_EQ(std::string(guessLanguage("Buenos días, señor")->code), "es");
+	ASSERT_EQ(std::string(guessLanguage("Où êtes-vous allés, à ce moment-là ?")->code), "fr");
+	ASSERT_EQ(std::string(guessLanguage("Müller schön")->code), "de"); // ö/ü score for de and hu equally; de comes first
+	ASSERT_EQ(std::string(guessLanguage("Szívből köszönöm, kedves főnök")->code), "hu");
+	ASSERT_EQ(std::string(guessLanguage("Größe")->code), "de");
+	ASSERT_EQ(std::string(guessLanguage("A long English sentence that mentions the word STRAẞE once")->code),
+		"en"); // one strong letter in a long line is under the evidence ratio
+	ASSERT_EQ(std::string(guessLanguage("STRAẞE")->code), "de");
+}
+
+TEST(languages_guess_han_only_is_chinese_only_with_simplified_only_characters)
+{
+	ASSERT_EQ(std::string(guessLanguage("你们好,欢迎来到这里")->code), "zh");
+	ASSERT_EQ(std::string(guessLanguage("请问,图书馆在哪里?")->code), "zh");
+	ASSERT_EQ(std::string(guessLanguage("你好")->code), "ja");            // nothing separates it from Japanese
+	ASSERT_EQ(std::string(guessLanguage("学会国来")->code), "ja");        // shared characters do not count
+	ASSERT_EQ(std::string(guessLanguage("这はペンです")->code), "ja");    // any kana means Japanese
+	ASSERT_EQ(resolveNllbSource("auto", "你们好"), "zho_Hans");
+	ASSERT_EQ(resolveNllbSource("auto", "こんにちは"), "jpn_Jpan");
+	ASSERT_EQ(resolveNllbSource("zho_Hans", "こんにちは"), "zho_Hans"); // a pinned source is never overridden
+}
+
+TEST(languages_source_warning_reports_only_what_is_known)
+{
+	ASSERT_TRUE(sourceWarning("auto", "th", true) == SourceWarning::None);
+	ASSERT_TRUE(sourceWarning("", "th", true) == SourceWarning::None);
+	ASSERT_TRUE(sourceWarning("xx", "th", true) == SourceWarning::None);
+	ASSERT_TRUE(sourceWarning("ja", "th", true) == SourceWarning::None);
+	ASSERT_TRUE(sourceWarning("en", "th", true) == SourceWarning::None);
+	ASSERT_TRUE(sourceWarning("en", "en", false) == SourceWarning::SameAsTarget);
+	ASSERT_TRUE(sourceWarning("Japanese", "ja", true) == SourceWarning::SameAsTarget); // names and iso3 work too
+	ASSERT_TRUE(sourceWarning("ko", "th", true) == SourceWarning::LocalOcrCannotRead);
+	ASSERT_TRUE(sourceWarning("th", "en", true) == SourceWarning::LocalOcrCannotRead);
+	ASSERT_TRUE(sourceWarning("ru", "en", true) == SourceWarning::LocalOcrCannotRead);
+	ASSERT_TRUE(sourceWarning("ko", "th", false) == SourceWarning::None); // a cloud or Screen AI OCR may read it
+	ASSERT_TRUE(sourceWarning("ko", "ko", true) == SourceWarning::SameAsTarget); // same-language wins over the OCR note
+}
