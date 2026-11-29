@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-AGPL-3.0-only-OpenSSL
 #include "translator/cloudbackends.h"
 
+#include <trans/Languages.hpp>
 #include <trans/TextProcessor.hpp>
 
 #include <QDateTime>
@@ -20,41 +21,25 @@ namespace {
 
 QString LanguageName(const QString &code)
 {
-	const QString normalized = code.trimmed().toLower();
-	if (normalized == QStringLiteral("ja") || normalized == QStringLiteral("jpn"))
-		return QStringLiteral("Japanese");
-	if (normalized == QStringLiteral("th") || normalized == QStringLiteral("tha"))
-		return QStringLiteral("Thai");
-	if (normalized == QStringLiteral("en") || normalized == QStringLiteral("eng"))
-		return QStringLiteral("English");
-	if (normalized == QStringLiteral("ko") || normalized == QStringLiteral("kor"))
-		return QStringLiteral("Korean");
-	if (normalized == QStringLiteral("zh") || normalized == QStringLiteral("zho"))
-		return QStringLiteral("Chinese");
+	if (const trans::LanguageInfo *info = trans::findLanguage(code.toStdString()))
+		return QString::fromUtf8(info->name);
 	return code;
 }
 
 QString GoogleLanguageCode(const QString &language)
 {
-	const QString normalized = language.trimmed().toLower();
-	if (normalized == QStringLiteral("japanese") || normalized == QStringLiteral("ja") ||
-			normalized == QStringLiteral("jpn"))
-		return QStringLiteral("ja");
-	if (normalized == QStringLiteral("thai") || normalized == QStringLiteral("th") ||
-			normalized == QStringLiteral("tha"))
-		return QStringLiteral("th");
-	if (normalized == QStringLiteral("english") || normalized == QStringLiteral("en") ||
-			normalized == QStringLiteral("eng"))
-		return QStringLiteral("en");
-	if (normalized == QStringLiteral("korean") || normalized == QStringLiteral("ko") ||
-			normalized == QStringLiteral("kor"))
-		return QStringLiteral("ko");
-	if (normalized == QStringLiteral("chinese") || normalized == QStringLiteral("zh") ||
-			normalized == QStringLiteral("zho"))
-		return QStringLiteral("zh-CN");
-	if (normalized == QStringLiteral("auto"))
+	if (language.trimmed().compare(QStringLiteral("auto"), Qt::CaseInsensitive) == 0)
 		return QStringLiteral("auto");
+	if (const trans::LanguageInfo *info = trans::findLanguage(language.toStdString()))
+		return QString::fromUtf8(info->google);
 	return language;
+}
+
+QString DeeplTargetCode(const QString &language)
+{
+	if (const trans::LanguageInfo *info = trans::findLanguage(language.toStdString()))
+		return QString::fromUtf8(info->deepl);
+	return language.toUpper();
 }
 
 QString CleanTranslation(QString text)
@@ -330,7 +315,7 @@ void CloudTranslatorBackend::startDeepl(const trans::TranslationRequest &request
 	form.addQueryItem(QStringLiteral("source_lang"),
 		QString::fromStdString(request.source_language).toUpper());
 	form.addQueryItem(QStringLiteral("target_lang"),
-		QString::fromStdString(request.target_language).toUpper());
+		DeeplTargetCode(QString::fromStdString(request.target_language)));
 	QNetworkReply *reply = network_->post(network_request, form.toString(QUrl::FullyEncoded).toUtf8());
 	auto *timer = new QTimer(reply);
 	timer->setSingleShot(true);

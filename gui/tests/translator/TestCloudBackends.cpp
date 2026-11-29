@@ -205,6 +205,53 @@ int main(int argc, char **argv)
 		std::printf("PASS deepl parse\n");
 	}
 
+	// Target languages from the shared table reach each backend in its own code.
+	{
+		MockServer mock;
+		if (!mock.start())
+			return Fail("mock server failed to listen");
+		mock.response.body = R"({"translations":[{"text":"Szia"}]})";
+		CloudBackendOptions options;
+		options.provider = "deepl";
+		options.api_key = "deepl-key";
+		options.deepl_endpoint = QUrl(mock.base_url() + "/v2/translate");
+		trans::TranslationRequest request;
+		request.text = "こんにちは";
+		request.target_language = "hu";
+		trans::TranslationResult result;
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("deepl hungarian callback failed");
+		if (!mock.last_request.contains("target_lang=HU"))
+			return Fail("deepl did not receive target_lang=HU");
+		request.target_language = "en";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("deepl english callback failed");
+		if (!mock.last_request.contains("target_lang=EN-US"))
+			return Fail("deepl did not receive target_lang=EN-US");
+		std::printf("PASS deepl target codes\n");
+	}
+	{
+		MockServer mock;
+		if (!mock.start())
+			return Fail("mock server failed to listen");
+		mock.response.body = R"({"candidates":[{"content":{"parts":[{"text":"Szia"}]}}]})";
+		CloudBackendOptions options;
+		options.provider = "gemini";
+		options.api_key = "test-key";
+		options.model = "test-model";
+		options.gemini_base_url = QUrl(mock.base_url() + "/v1beta/models/");
+		trans::TranslationRequest request;
+		request.text = "こんにちは";
+		request.source_language = "ja";
+		request.target_language = "hu";
+		trans::TranslationResult result;
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("gemini hungarian callback failed");
+		if (!mock.last_request.contains("Hungarian"))
+			return Fail("gemini prompt did not name the target language");
+		std::printf("PASS gemini target language name\n");
+	}
+
 	// HTTP error surface.
 	{
 		MockServer mock;

@@ -37,6 +37,7 @@ add_library(translator_core STATIC
 	src/OcrEngine.cpp
 	src/OnnxOcrEngine.cpp
 	src/DictLookup.cpp
+	src/Languages.cpp
 	src/TranslatorBackend.cpp
 	src/TranslatorPipeline.cpp
 	src/NllbBackend.cpp
@@ -124,6 +125,7 @@ if(TRANS_BUILD_TESTS)
 		tests/TestDict.cpp
 		tests/TestBackend.cpp
 		tests/TestPipeline.cpp
+		tests/TestLanguages.cpp
 	)
 	target_link_libraries(translator_tests PRIVATE translator_core)
 	set_target_properties(translator_tests PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)

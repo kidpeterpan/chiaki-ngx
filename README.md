@@ -16,7 +16,9 @@
 open-source PlayStation 4/5 Remote Play client. It keeps the upstream client and adds an
 optional, in-viewport translator for game text with multiple OCR engines and translation
 providers. Source-language coverage depends on the selected OCR engine; the supplied demo shows
-English dialogue translated into Thai. The in-app output choices are Thai and English.
+English dialogue translated into Thai. The in-app output choices are Thai, English, Japanese, Korean,
+Chinese (Simplified), Hungarian, German, French, Spanish and Russian; each backend uses its own language code
+from one table (`translator_core/src/Languages.cpp`), so adding a language is adding a row.
 
 Website: [chiaki-ngx](https://kidpeterpan.github.io/chiaki-ngx/)
 

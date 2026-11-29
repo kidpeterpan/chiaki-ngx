@@ -997,9 +997,11 @@ Item {
                             label: "Translate into"
                             DeckComboBox {
                                 Layout.fillWidth: true
-                                model: ["Thai", "English"]
-                                currentIndex: Translator.targetLanguage === "en" ? 1 : 0
-                                onActivated: index => Translator.targetLanguage = index === 1 ? "en" : "th"
+                                model: Translator.targetLanguages
+                                textRole: "name"
+                                currentIndex: Math.max(0, Translator.targetLanguages.findIndex(
+                                    language => language.code === Translator.targetLanguage))
+                                onActivated: index => Translator.targetLanguage = Translator.targetLanguages[index].code
                             }
                         }
 

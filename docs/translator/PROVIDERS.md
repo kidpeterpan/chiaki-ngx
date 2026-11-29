@@ -56,3 +56,15 @@ RapidOCR ใช้ PP-OCRv5 mobile det + `ch_rec.onnx` + `ch_dict.txt`
 - release v0.2.4 ที่รวม Chrome Screen AI ยัง build ไม่ได้เพราะ GitHub Actions billing/spending limit
 - Gemini Vision ยังใช้ชื่อโมเดล `gemini-2.5-flash` คงที่
 - OCR.space rate-limit (10 ครั้ง/10 นาที) ยังไม่ได้ทำ local throttling
+
+## ภาษาปลายทาง
+
+ช่อง **Translate into** ใน overlay เลือกได้ 10 ภาษา: Thai (ค่าเริ่มต้น), English, Japanese, Korean,
+Chinese (Simplified), Hungarian, German, French, Spanish, Russian ตารางอยู่ที่เดียวคือ
+`translator_core/src/Languages.cpp` (รหัส Google, DeepL, NLLB และชื่อภาษาอังกฤษที่ใส่ใน prompt ของ LLM)
+การเพิ่มภาษาคือเพิ่มหนึ่งแถว แล้ว `translator_tests` ตรวจว่ารหัสไม่ซ้ำและครบทุก backend
+
+- ค่าที่เก็บไว้ใน `translator/target` ที่ไม่อยู่ในตาราง (เช่น ค่าจาก build เก่าที่พิมพ์เอง) จะกลับเป็น Thai
+- Offline NLLB ใช้รหัส FLORES จากตาราง (เช่น `hun_Latn`) ภาษาที่ไม่รู้จักจะแจ้ง error แทนการแปลเป็นไทยเงียบ ๆ
+- **ยังไม่ได้ตรวจกับของจริง:** ฟอนต์ overlay แสดง ő/ű ของฮังการีได้หรือไม่, DeepL ยอมรับ `TH`/`ZH-HANS`
+  จริงหรือไม่ (ส่งตามตาราง ผลขึ้นกับ API), คุณภาพของ NLLB และ Google ในแต่ละภาษา

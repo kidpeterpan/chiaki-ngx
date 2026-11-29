@@ -61,6 +61,7 @@ class TranslatorManager : public QObject
 	Q_PROPERTY(QString overlayFontFamily READ overlayFontFamily WRITE setOverlayFontFamily NOTIFY overlayFontChanged)
 	Q_PROPERTY(int overlayFontSize READ overlayFontSize WRITE setOverlayFontSize NOTIFY overlayFontChanged)
 	Q_PROPERTY(QString targetLanguage READ targetLanguage WRITE setTargetLanguage NOTIFY targetLanguageChanged)
+	Q_PROPERTY(QVariantList targetLanguages READ targetLanguages CONSTANT)
 	Q_PROPERTY(QVariantMap roiNormalized READ roiNormalized NOTIFY roiChanged)
 	Q_PROPERTY(QVariantList backlog READ backlog NOTIFY backlogChanged)
 	Q_PROPERTY(QVariantList dictionaryEntries READ dictionaryEntries NOTIFY dictionaryEntriesChanged)
@@ -103,6 +104,9 @@ public:
 	QString overlayFontFamily() const { return overlay_font_family_; }
 	int overlayFontSize() const { return overlay_font_size_; }
 	QString targetLanguage() const { return target_language_; }
+	QVariantList targetLanguages() const;
+	// English name of the target language, as written into prompts ("Hungarian").
+	QString targetLanguageName() const;
 	QVariantMap roiNormalized() const;
 	QVariantList backlog() const { return backlog_; }
 	QVariantList dictionaryEntries() const { return dictionary_entries_; }

@@ -9,6 +9,7 @@
 #include "translator/overlaygeometry.h"
 
 #include <trans/DictLookup.hpp>
+#include <trans/Languages.hpp>
 #include <trans/NllbBackend.hpp>
 #include <trans/OcrEngine.hpp>
 #include <trans/TranslatorPipeline.hpp>
@@ -124,7 +125,12 @@ TranslatorManager::TranslatorManager(QObject *parent) : QObject(parent)
 	overlay_show_source_ = settings.value(QStringLiteral("translator/overlay_show_source"), true).toBool();
 	overlay_box_opacity_ = translator::clampOverlayBoxOpacity(
 		settings.value(QStringLiteral("translator/overlay_box_opacity"), 80).toInt());
-	target_language_ = settings.value(QStringLiteral("translator/target"), QStringLiteral("th")).toString();
+	{
+		// A stored value that is not in the language table (older build, hand-edited settings) falls back to the default.
+		const trans::LanguageInfo *stored = trans::findLanguage(
+			settings.value(QStringLiteral("translator/target")).toString().toStdString());
+		target_language_ = QString::fromUtf8((stored ? stored : &trans::languages().front())->code);
+	}
 	preprocess_ = settings.value(QStringLiteral("translator/preprocess"), QStringLiteral("contrast")).toString();
 	nllb_model_path_ = settings.value(QStringLiteral("translator/nllb_model"),
 		qEnvironmentVariable("CHIAKI_TRANSLATOR_NLLB_MODEL")).toString();
@@ -487,11 +493,34 @@ void TranslatorManager::showSettings()
 	emit settingsRequested();
 }
 
+QVariantList TranslatorManager::targetLanguages() const
+{
+	QVariantList list;
+	for (const trans::LanguageInfo &info : trans::languages())
+	{
+		list.append(QVariantMap{
+			{QStringLiteral("code"), QString::fromUtf8(info.code)},
+			{QStringLiteral("name"), QString::fromUtf8(info.name)},
+		});
+	}
+	return list;
+}
+
+QString TranslatorManager::targetLanguageName() const
+{
+	const trans::LanguageInfo *info = trans::findLanguage(target_language_.toStdString());
+	return QString::fromUtf8((info ? info : &trans::languages().front())->name);
+}
+
 void TranslatorManager::setTargetLanguage(const QString &language)
 {
-	if (target_language_ == language)
+	const trans::LanguageInfo *info = trans::findLanguage(language.toStdString());
+	if (!info)
 		return;
-	target_language_ = language;
+	const QString code = QString::fromUtf8(info->code);
+	if (target_language_ == code)
+		return;
+	target_language_ = code;
 	QSettings().setValue(QStringLiteral("translator/target"), target_language_);
 	emit targetLanguageChanged();
 }
@@ -551,9 +580,14 @@ bool TranslatorManager::ensureBackend()
 		nllb.sentencepiece_model = QDir(model_dir)
 			.filePath(QStringLiteral("sentencepiece.bpe.model")).toStdString();
 		nllb.source_language = "jpn_Jpan";
-		nllb.target_language = target_language_ == QStringLiteral("en")
-			? "eng_Latn"
-			: (target_language_ == QStringLiteral("ja") ? "jpn_Jpan" : "tha_Thai");
+		const trans::LanguageInfo *target = trans::findLanguage(target_language_.toStdString());
+		if (!target)
+		{
+			backend_ = std::make_shared<trans::NullTranslatorBackend>();
+			setStatus(QStringLiteral("Unknown target language: %1").arg(target_language_));
+			return false;
+		}
+		nllb.target_language = target->nllb;
 		nllb.intra_threads = 2;
 		nllb.beam_size = 2;
 		std::string nllb_error;
@@ -689,7 +723,7 @@ bool TranslatorManager::ensurePipeline(const trans::Rect &roi, QString *error)
 		config.ocr.cloud_provider = ocr_provider_.toStdString();
 		config.ocr.cloud_api_key = ocr_api_key_.toStdString();
 		config.ocr.cloud_language = "jpn";
-		config.ocr.cloud_target_language = target_language_.toStdString();
+		config.ocr.cloud_target_language = targetLanguageName().toStdString();
 	}
 	else if (screen_ai)
 	{
@@ -713,7 +747,7 @@ bool TranslatorManager::ensurePipeline(const trans::Rect &roi, QString *error)
 	config.ocr.try_vertical = true;
 	config.ocr.merge_vertical = true;
 	config.prompt.source_language = QStringLiteral("Japanese").toStdString();
-	config.prompt.target_language = target_language_.toStdString();
+	config.prompt.target_language = targetLanguageName().toStdString();
 	config.preprocess = ParsePreprocess(preprocess_);
 	config.context_pairs = 3;
 	config.backlog_limit = kBacklogLimit;
