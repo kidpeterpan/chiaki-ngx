@@ -128,6 +128,9 @@ TranslatorManager::TranslatorManager(QObject *parent) : QObject(parent)
 	// A stored value that is not in the language table (older build, hand-edited settings) falls back to the default.
 	target_language_ = QString::fromUtf8(trans::languageOrDefault(
 		settings.value(QStringLiteral("translator/target")).toString().toStdString()).code);
+	// Same for the source, except an unknown value means auto, not the first table row.
+	source_language_ = QString::fromStdString(trans::sourceOrAuto(
+		settings.value(QStringLiteral("translator/source")).toString().toStdString()));
 	preprocess_ = settings.value(QStringLiteral("translator/preprocess"), QStringLiteral("contrast")).toString();
 	nllb_model_path_ = settings.value(QStringLiteral("translator/nllb_model"),
 		qEnvironmentVariable("CHIAKI_TRANSLATOR_NLLB_MODEL")).toString();
@@ -521,6 +524,36 @@ void TranslatorManager::setTargetLanguage(const QString &language)
 	emit targetLanguageChanged();
 }
 
+QVariantList TranslatorManager::sourceLanguages() const
+{
+	QVariantList list;
+	list.append(QVariantMap{
+		{QStringLiteral("code"), QString::fromUtf8(trans::kAutoLanguage)},
+		{QStringLiteral("name"), QStringLiteral("Auto-detect")},
+	});
+	list.append(targetLanguages());
+	return list;
+}
+
+QString TranslatorManager::sourceLanguageName() const
+{
+	if (const trans::LanguageInfo *info = trans::findLanguage(source_language_.toStdString()))
+		return QString::fromUtf8(info->name);
+	return QString::fromUtf8(trans::kAutoLanguage);
+}
+
+void TranslatorManager::setSourceLanguage(const QString &language)
+{
+	const QString code = QString::fromStdString(trans::sourceOrAuto(language.toStdString()));
+	if (!trans::isAutoLanguage(language.toStdString()) && !trans::findLanguage(language.toStdString()))
+		return;
+	if (source_language_ == code)
+		return;
+	source_language_ = code;
+	QSettings().setValue(QStringLiteral("translator/source"), source_language_);
+	emit sourceLanguageChanged();
+}
+
 void TranslatorManager::setStatus(const QString &status)
 {
 	if (status_text_ == status)
@@ -575,7 +608,9 @@ bool TranslatorManager::ensureBackend()
 		nllb.model_dir = model_dir.toStdString();
 		nllb.sentencepiece_model = QDir(model_dir)
 			.filePath(QStringLiteral("sentencepiece.bpe.model")).toStdString();
-		nllb.source_language = "jpn_Jpan";
+		// "auto" lets the backend pick the FLORES token from each text's script.
+		const trans::LanguageInfo *source = trans::findLanguage(source_language_.toStdString());
+		nllb.source_language = source ? source->nllb : trans::kAutoLanguage;
 		const trans::LanguageInfo *target = trans::findLanguage(target_language_.toStdString());
 		if (!target)
 		{
@@ -718,7 +753,9 @@ bool TranslatorManager::ensurePipeline(const trans::Rect &roi, QString *error)
 	{
 		config.ocr.cloud_provider = ocr_provider_.toStdString();
 		config.ocr.cloud_api_key = ocr_api_key_.toStdString();
-		config.ocr.cloud_language = "jpn";
+		// An unknown or "auto" value leaves the cloud OCR provider's own default in force.
+		const trans::LanguageInfo *source = trans::findLanguage(source_language_.toStdString());
+		config.ocr.cloud_language = source ? source->iso3 : trans::kAutoLanguage;
 		config.ocr.cloud_target_language = targetLanguageName().toStdString();
 	}
 	else if (screen_ai)
@@ -742,7 +779,7 @@ bool TranslatorManager::ensurePipeline(const trans::Rect &roi, QString *error)
 	config.ocr.detection_limit_side = 960;
 	config.ocr.try_vertical = true;
 	config.ocr.merge_vertical = true;
-	config.prompt.source_language = QStringLiteral("Japanese").toStdString();
+	config.prompt.source_language = sourceLanguageName().toStdString();
 	config.prompt.target_language = targetLanguageName().toStdString();
 	config.preprocess = ParsePreprocess(preprocess_);
 	config.context_pairs = 3;

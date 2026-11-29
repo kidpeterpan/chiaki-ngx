@@ -18,7 +18,9 @@ optional, in-viewport translator for game text with multiple OCR engines and tra
 providers. Source-language coverage depends on the selected OCR engine; the supplied demo shows
 English dialogue translated into Thai. The in-app output choices are Thai, English, Japanese, Korean,
 Chinese (Simplified), Hungarian, German, French, Spanish and Russian; each backend uses its own language code
-from one table (`translator_core/src/Languages.cpp`), so adding a language is adding a row.
+from one table (`translator_core/src/Languages.cpp`), so adding a language is adding a row. **Translate from**
+defaults to Auto-detect; you can also pin one of the same languages. The OCR models still decide which scripts
+can be read (the default one is made for Japanese and English).
 
 Website: [chiaki-ngx](https://kidpeterpan.github.io/chiaki-ngx/)
 

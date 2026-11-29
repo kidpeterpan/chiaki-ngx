@@ -28,7 +28,7 @@ QString LanguageName(const QString &code)
 
 QString GoogleLanguageCode(const QString &language)
 {
-	if (language.trimmed().compare(QStringLiteral("auto"), Qt::CaseInsensitive) == 0)
+	if (trans::isAutoLanguage(language.toStdString()))
 		return QStringLiteral("auto");
 	if (const trans::LanguageInfo *info = trans::findLanguage(language.toStdString()))
 		return QString::fromUtf8(info->google);
@@ -40,6 +40,20 @@ QString DeeplTargetCode(const QString &language)
 	if (const trans::LanguageInfo *info = trans::findLanguage(language.toStdString()))
 		return QString::fromUtf8(info->deepl);
 	return language.toUpper();
+}
+
+// DeepL source_lang: the base language only ("EN", "ZH"); the regional forms in the table ("EN-US",
+// "ZH-HANS") are accepted for target_lang only. Empty when the source is auto, so the field is left out.
+// The pipeline hands over the English name ("Japanese"), a bare code ("ja") also works.
+QString DeeplSourceCode(const QString &language)
+{
+	if (trans::isAutoLanguage(language.toStdString()))
+		return {};
+	QString code = language.trimmed().toUpper();
+	if (const trans::LanguageInfo *info = trans::findLanguage(language.toStdString()))
+		code = QString::fromUtf8(info->deepl);
+	const int dash = code.indexOf('-');
+	return dash > 0 ? code.left(dash) : code;
 }
 
 QString CleanTranslation(QString text)
@@ -312,8 +326,9 @@ void CloudTranslatorBackend::startDeepl(const trans::TranslationRequest &request
 
 	QUrlQuery form;
 	form.addQueryItem(QStringLiteral("text"), QString::fromStdString(request.text));
-	form.addQueryItem(QStringLiteral("source_lang"),
-		QString::fromStdString(request.source_language).toUpper());
+	const QString source = DeeplSourceCode(QString::fromStdString(request.source_language));
+	if (!source.isEmpty())
+		form.addQueryItem(QStringLiteral("source_lang"), source);
 	form.addQueryItem(QStringLiteral("target_lang"),
 		DeeplTargetCode(QString::fromStdString(request.target_language)));
 	QNetworkReply *reply = network_->post(network_request, form.toString(QUrl::FullyEncoded).toUtf8());

@@ -994,6 +994,19 @@ Item {
                         }
 
                         TranslatorRow {
+                            label: "Translate from"
+                            hint: "Auto-detect lets the translator find the language itself. The OCR models still decide which scripts can be read: the default one is made for Japanese and English."
+                            DeckComboBox {
+                                Layout.fillWidth: true
+                                model: Translator.sourceLanguages
+                                textRole: "name"
+                                currentIndex: Math.max(0, Translator.sourceLanguages.findIndex(
+                                    language => language.code === Translator.sourceLanguage))
+                                onActivated: index => Translator.sourceLanguage = Translator.sourceLanguages[index].code
+                            }
+                        }
+
+                        TranslatorRow {
                             label: "Translate into"
                             DeckComboBox {
                                 Layout.fillWidth: true

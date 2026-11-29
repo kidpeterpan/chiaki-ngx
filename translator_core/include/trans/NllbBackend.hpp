@@ -13,6 +13,7 @@ struct NllbConfig
 {
 	std::string model_dir;              // CTranslate2 NLLB model directory
 	std::string sentencepiece_model;   // sentencepiece.bpe.model
+	// FLORES source token, or "auto" to pick one per text from its script (see resolveNllbSource).
 	std::string source_language = "jpn_Jpan";
 	std::string target_language = "tha_Thai";
 	int intra_threads = 2;
