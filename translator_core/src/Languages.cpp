@@ -56,4 +56,10 @@ const LanguageInfo *findLanguage(std::string_view key)
 	return nullptr;
 }
 
+const LanguageInfo &languageOrDefault(std::string_view key)
+{
+	const LanguageInfo *found = findLanguage(key);
+	return found ? *found : languages().front();
+}
+
 } // namespace trans

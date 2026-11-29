@@ -25,4 +25,8 @@ const std::vector<LanguageInfo> &languages();
 // surrounding whitespace ignored). nullptr when the key is not in the table.
 const LanguageInfo *findLanguage(std::string_view key);
 
+// findLanguage(), or the default (first) row when the key is empty or unknown. Used for values read
+// back from settings, where an old or hand-edited entry must not leave the app without a target.
+const LanguageInfo &languageOrDefault(std::string_view key);
+
 } // namespace trans

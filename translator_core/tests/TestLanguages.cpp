@@ -44,3 +44,12 @@ TEST(languages_find_rejects_unknown_and_empty)
 	ASSERT_TRUE(findLanguage("xx") == nullptr);
 	ASSERT_TRUE(findLanguage("auto") == nullptr);
 }
+
+TEST(languages_or_default_falls_back_to_the_first_row)
+{
+	ASSERT_EQ(std::string(languageOrDefault("hu").code), "hu");
+	ASSERT_EQ(std::string(languageOrDefault("Hungarian").code), "hu");
+	ASSERT_EQ(std::string(languageOrDefault("").code), "th");
+	ASSERT_EQ(std::string(languageOrDefault("xx").code), "th");
+	ASSERT_TRUE(&languageOrDefault("xx") == &languages().front());
+}

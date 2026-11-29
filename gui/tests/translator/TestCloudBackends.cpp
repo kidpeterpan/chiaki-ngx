@@ -570,6 +570,56 @@ int main(int argc, char **argv)
 		std::printf("PASS google free parse\n");
 	}
 
+	// Google free: table codes, "auto" as a source, and an unknown code passed through unchanged.
+	{
+		MockServer mock;
+		if (!mock.start())
+			return Fail("mock server failed to listen");
+		mock.response.body = R"([[["Szia","こんにちは",null,null,10]],null,"ja"])";
+		CloudBackendOptions options;
+		options.provider = "google";
+		options.google_translate_endpoint = QUrl(mock.base_url() + "/translate_a/single");
+		trans::TranslationRequest request;
+		request.text = "こんにちは";
+		request.source_language = "auto";
+		request.target_language = "hu";
+		trans::TranslationResult result;
+		if (!run_translation(options, request, &result) || !result.ok || result.text != "Szia")
+			return Fail("google hungarian request failed");
+		if (!mock.last_path.contains("sl=auto") || !mock.last_path.contains("tl=hu"))
+			return Fail("google did not send sl=auto and tl=hu");
+		request.target_language = "zh";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("google chinese request failed");
+		if (!mock.last_path.contains("tl=zh-CN"))
+			return Fail("google did not send tl=zh-CN for zh");
+		request.target_language = "xx";
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("google unknown-language request failed");
+		if (!mock.last_path.contains("tl=xx"))
+			return Fail("google did not pass an unknown code through");
+		std::printf("PASS google target codes\n");
+	}
+	{
+		MockServer mock;
+		if (!mock.start())
+			return Fail("mock server failed to listen");
+		mock.response.body = R"({"translations":[{"text":"x"}]})";
+		CloudBackendOptions options;
+		options.provider = "deepl";
+		options.api_key = "deepl-key";
+		options.deepl_endpoint = QUrl(mock.base_url() + "/v2/translate");
+		trans::TranslationRequest request;
+		request.text = "こんにちは";
+		request.target_language = "xx";
+		trans::TranslationResult result;
+		if (!run_translation(options, request, &result) || !result.ok)
+			return Fail("deepl unknown-language request failed");
+		if (!mock.last_request.contains("target_lang=XX"))
+			return Fail("deepl did not upper-case an unknown code");
+		std::printf("PASS deepl unknown target code\n");
+	}
+
 	// Google Cloud Translation (API key).
 	{
 		MockServer mock;

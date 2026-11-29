@@ -125,12 +125,9 @@ TranslatorManager::TranslatorManager(QObject *parent) : QObject(parent)
 	overlay_show_source_ = settings.value(QStringLiteral("translator/overlay_show_source"), true).toBool();
 	overlay_box_opacity_ = translator::clampOverlayBoxOpacity(
 		settings.value(QStringLiteral("translator/overlay_box_opacity"), 80).toInt());
-	{
-		// A stored value that is not in the language table (older build, hand-edited settings) falls back to the default.
-		const trans::LanguageInfo *stored = trans::findLanguage(
-			settings.value(QStringLiteral("translator/target")).toString().toStdString());
-		target_language_ = QString::fromUtf8((stored ? stored : &trans::languages().front())->code);
-	}
+	// A stored value that is not in the language table (older build, hand-edited settings) falls back to the default.
+	target_language_ = QString::fromUtf8(trans::languageOrDefault(
+		settings.value(QStringLiteral("translator/target")).toString().toStdString()).code);
 	preprocess_ = settings.value(QStringLiteral("translator/preprocess"), QStringLiteral("contrast")).toString();
 	nllb_model_path_ = settings.value(QStringLiteral("translator/nllb_model"),
 		qEnvironmentVariable("CHIAKI_TRANSLATOR_NLLB_MODEL")).toString();
@@ -508,8 +505,7 @@ QVariantList TranslatorManager::targetLanguages() const
 
 QString TranslatorManager::targetLanguageName() const
 {
-	const trans::LanguageInfo *info = trans::findLanguage(target_language_.toStdString());
-	return QString::fromUtf8((info ? info : &trans::languages().front())->name);
+	return QString::fromUtf8(trans::languageOrDefault(target_language_.toStdString()).name);
 }
 
 void TranslatorManager::setTargetLanguage(const QString &language)
